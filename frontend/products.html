@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products Management - Supermarket System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛒 Products Management</h1>
+            <nav class="nav">
+                <a href="index.html">Dashboard</a>
+                <a href="categories.html">Categories</a>
+                <a href="products.html" class="active">Products</a>
+                <a href="invoices.html">Invoices</a>
+            </nav>
+        </header>
+
+        <main>
+            <div id="alert"></div>
+
+            <div style="margin-bottom: 20px;">
+                <button class="btn btn-success" onclick="openAddModal()">+ Add New Product</button>
+            </div>
+
+            <div id="loading" class="loading">Loading...</div>
+
+            <table id="productsTable" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Barcode</th>
+                        <th>Price</th>
+                        <th>Quantity</th>
+                        <th>Category</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="productsBody"></tbody>
+            </table>
+        </main>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="productModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2 id="modalTitle">Add New Product</h2>
+            <form id="productForm" onsubmit="saveProduct(event)">
+                <div class="form-group">
+                    <label>Product Name *</label>
+                    <input type="text" id="productName" required>
+                </div>
+                <div class="form-group">
+                    <label>Barcode</label>
+                    <input type="text" id="productBarcode">
+                </div>
+                <div class="form-group">
+                    <label>Price *</label>
+                    <input type="number" step="0.01" id="productPrice" required>
+                </div>
+                <div class="form-group">
+                    <label>Cost Price</label>
+                    <input type="number" step="0.01" id="productCostPrice">
+                </div>
+                <div class="form-group">
+                    <label>Quantity *</label>
+                    <input type="number" id="productQuantity" required>
+                </div>
+                <div class="form-group">
+                    <label>Min Stock</label>
+                    <input type="number" id="productMinStock" value="10">
+                </div>
+                <div class="form-group">
+                    <label>Category</label>
+                    <select id="productCategory"></select>
+                </div>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/products.js"></script>
+</body>
+</html>

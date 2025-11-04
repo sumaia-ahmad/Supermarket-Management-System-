@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Categories Management - Supermarket System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📦 Categories Management</h1>
+            <nav class="nav">
+                <a href="index.html">Dashboard</a>
+                <a href="categories.html" class="active">Categories</a>
+                <a href="products.html">Products</a>
+                <a href="invoices.html">Invoices</a>
+            </nav>
+        </header>
+
+        <main>
+            <div id="alert"></div>
+
+            <div style="margin-bottom: 20px;">
+                <button class="btn btn-success" onclick="openAddModal()">+ Add New Category</button>
+            </div>
+
+            <div id="loading" class="loading">Loading...</div>
+
+            <table id="categoriesTable" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Description</th>
+                        <th>Created At</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="categoriesBody"></tbody>
+            </table>
+        </main>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="categoryModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2 id="modalTitle">Add New Category</h2>
+            <form id="categoryForm" onsubmit="saveCategory(event)">
+                <div class="form-group">
+                    <label>Category Name *</label>
+                    <input type="text" id="categoryName" required>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="categoryDescription" rows="4"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/categories.js"></script>
+</body>
+</html>

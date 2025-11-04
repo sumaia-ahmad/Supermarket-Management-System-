@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supermarket Management System</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛒 Supermarket Management System</h1>
+            <nav class="nav">
+                <a href="index.html" class="active">Dashboard</a>
+                <a href="categories.html">Categories</a>
+                <a href="products.html">Products</a>
+                <a href="invoices.html">Invoices</a>
+            </nav>
+        </header>
+
+        <main>
+            <h2 style="text-align: center; margin-bottom: 30px; color: #2d3748;">Dashboard</h2>
+
+            <div class="stats">
+                <div class="stat-card">
+                    <h3>Total Categories</h3>
+                    <p id="totalCategories">-</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Total Products</h3>
+                    <p id="totalProducts">-</p>
+                </div>
+                <div class="stat-card">
+                    <h3>Total Invoices</h3>
+                    <p id="totalInvoices">-</p>
+                </div>
+            </div>
+
+            <div style="text-align: center; margin-top: 50px;">
+                <h3 style="color: #667eea; margin-bottom: 20px;">Welcome to Supermarket Management System</h3>
+                <p style="color: #718096; font-size: 1.1rem;">Select from the menu above to get started</p>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:8000/api';
+
+        // Load statistics
+        async function loadStats() {
+            try {
+                // Get categories count
+                const categoriesRes = await fetch(`${API_URL}/categories`);
+                const categoriesData = await categoriesRes.json();
+                document.getElementById('totalCategories').textContent = categoriesData.count || 0;
+
+                // Get products count
+                const productsRes = await fetch(`${API_URL}/products`);
+                const productsData = await productsRes.json();
+                document.getElementById('totalProducts').textContent = productsData.count || 0;
+
+                // Get invoices count
+                const invoicesRes = await fetch(`${API_URL}/invoices`);
+                const invoicesData = await invoicesRes.json();
+                document.getElementById('totalInvoices').textContent = invoicesData.count || 0;
+
+            } catch (error) {
+                console.error('Error loading stats:', error);
+            }
+        }
+
+        // Load stats when page loads
+        window.addEventListener('load', loadStats);
+    </script>
+</body>
+</html>
