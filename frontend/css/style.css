@@ -248,3 +248,47 @@ input:focus, select:focus, textarea:focus {
     color: #0288d1;
     font-size: 1.2rem;
 }
+
+/* Signed-in user and log out */
+.user-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #01579b;
+    font-weight: 600;
+}
+
+.btn-small {
+    padding: 6px 12px;
+    font-size: 0.9rem;
+    background: #e3f2fd;
+    color: #01579b;
+}
+
+.login-box {
+    max-width: 420px;
+    margin-top: 60px;
+}
+
+/* Low stock */
+tr.low-stock td {
+    background: #fff5f5;
+}
+
+.badge-low {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #fed7d7;
+    color: #c53030;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+a.stat-card {
+    text-decoration: none;
+}
+
+.stat-card--warn {
+    background: linear-gradient(135deg, #e53e3e 0%, #c53030 100%);
+}

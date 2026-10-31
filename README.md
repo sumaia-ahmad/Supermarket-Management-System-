@@ -1,265 +1,119 @@
-# 🛒 Supermarket Management API
+# 🛒 Supermarket Management System
 
-A full-stack supermarket management system built with Flask, MySQL, and vanilla JavaScript.
+A full-stack supermarket system built with Flask, MySQL and vanilla JavaScript: categories, products with
+stock tracking, and sales invoices that update the stock automatically.
 
 ## 🌟 Features
 
-- **Categories Management**: Create, read, update, and delete product categories
-- **Products Management**: Full CRUD operations for products with stock tracking
-- **Invoice System**: Create invoices with automatic stock reduction and tax calculation
-- **Connection Pooling**: Efficient database connection management
-- **REST API**: Clean RESTful API architecture
-- **Responsive Frontend**: Modern, user-friendly interface
+- **Login**: every page and API call requires a signed-in user; the cashier on an invoice is the user who created it
+- **Categories and products**: create, edit and delete, with validation (no negative prices or quantities, unique barcodes)
+- **Low-stock alerts**: products at or below their minimum stock are highlighted, with a count on the dashboard
+- **Sales invoices**
+  - Tax (configurable, 16% by default) and a percentage discount
+  - Stock is checked and reduced in a single database transaction, with the product rows locked,
+    so two cashiers can never sell the same last item
+  - The same product on two lines is checked against the total quantity
+  - Unique invoice numbers (`INV-2026-00042`)
+  - Deleting an invoice puts its quantities back in stock
+- **Connection pooling** for MySQL connections
+- **Safe errors**: users see clear messages; internal details only go to the server log
 
-## 🛠️ Technologies Used
+## 🛠️ Technologies
 
-### Backend
-- **Flask**: Python web framework
-- **MySQL**: Relational database
-- **Flask-CORS**: Cross-origin resource sharing
-- **mysql-connector-python**: MySQL database connector with connection pooling
+- **Backend:** Python, Flask, mysql-connector-python (connection pool, transactions)
+- **Database:** MySQL 8
+- **Frontend:** HTML, CSS, JavaScript (Fetch API), served by Flask
+- **Tests:** pytest against a real MySQL test database
 
-### Frontend
-- **HTML5/CSS3**: Structure and styling
-- **JavaScript (ES6+)**: Client-side logic
-- **Fetch API**: HTTP requests
+## 🚀 Setup
 
-## 📋 Prerequisites
+**Requirements:** Python 3.10+ and MySQL 8.
 
-- Python 3.8+
-- MySQL 5.7+ or MariaDB
-- pip (Python package manager)
-
-## 🚀 Installation & Setup
-
-### 1. Clone the Repository
 ```bash
-git clone https://github.com/sumaia-ahmad/supermarket-api.git
-cd supermarket-api
-```
+# 1. Get the code
+git clone https://github.com/sumaia-ahmad/Supermarket-Management-System-.git
+cd Supermarket-Management-System-
 
-### 2. Install Dependencies
-```bash
+# 2. Install the dependencies
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-```
 
-### 3. Database Setup
+# 3. Settings: copy the example and fill in your MySQL password and a SECRET_KEY
+cp .env.example .env
 
-Create a MySQL database:
-```sql
-CREATE DATABASE supermarket_db;
-USE supermarket_db;
-```
+# 4. Create the database and its tables (plus optional sample data)
+mysql -u root -p -e "CREATE DATABASE supermarket_db"
+mysql -u root -p supermarket_db < database/schema.sql
+mysql -u root -p supermarket_db < database/sample_data.sql
 
-Create the required tables:
-```sql
--- Categories Table
-CREATE TABLE categories (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(100) NOT NULL UNIQUE,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+# 5. Create a user account (asks for a password)
+python create_user.py sumaia "Sumaia Ahmad"
 
--- Products Table
-CREATE TABLE products (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(200) NOT NULL,
-    category_id INT,
-    price DECIMAL(10, 2) NOT NULL,
-    quantity INT NOT NULL DEFAULT 0,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
-);
-
--- Invoices Table
-CREATE TABLE invoices (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    invoice_number VARCHAR(50) NOT NULL UNIQUE,
-    subtotal DECIMAL(10, 2) NOT NULL,
-    tax_percentage DECIMAL(5, 2) NOT NULL,
-    tax_amount DECIMAL(10, 2) NOT NULL,
-    discount DECIMAL(10, 2) DEFAULT 0,
-    total DECIMAL(10, 2) NOT NULL,
-    payment_method VARCHAR(50) DEFAULT 'Cash',
-    notes TEXT,
-    cashier_name VARCHAR(100),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Invoice Items Table
-CREATE TABLE invoice_items (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    invoice_id INT NOT NULL,
-    product_id INT NOT NULL,
-    product_name VARCHAR(200) NOT NULL,
-    quantity INT NOT NULL,
-    unit_price DECIMAL(10, 2) NOT NULL,
-    subtotal DECIMAL(10, 2) NOT NULL,
-    FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
-    FOREIGN KEY (product_id) REFERENCES products(id)
-);
-```
-
-### 4. Configure Database Connection
-
-Edit `config.py` and update your database credentials:
-```python
-DB_CONFIG = {
-    'host': 'localhost',
-    'user': 'your_username',
-    'password': 'your_password',
-    'database': 'supermarket_db'
-}
-```
-
-**⚠️ Important**: Never commit `.env` or `config.py` with real credentials to GitHub!
-
-### 5. Run the Application
-
-```bash
+# 6. Run
 python app.py
 ```
 
-The API will be available at: `http://127.0.0.1:8000`
+Open **http://127.0.0.1:8000** and log in.
 
-### 6. Access the Frontend
+## 🧪 Tests
 
-Open `frontend/index.html` in your browser, or use a local server:
+The tests create a separate database called `supermarket_test`, so your data is never touched.
+
 ```bash
-cd frontend
-python -m http.server 3000
+TEST_DB_PASSWORD=your_mysql_password python -m pytest
 ```
 
-Then visit: `http://localhost:3000`
+They cover login, invoice totals, stock checks (including the same product on two lines and bad quantities),
+unique invoice numbers, restoring stock on delete, product validation and low-stock alerts.
 
 ## 📁 Project Structure
 
 ```
-supermarket-api/
-├── app.py                  # Main Flask application
-├── config.py              # Configuration file
-├── requirements.txt       # Python dependencies
+├── app.py               # Flask app: routes, login check, error handling, serves the frontend
+├── config.py            # Settings read from .env
+├── create_user.py       # Create a user account from the command line
 ├── database/
-│   ├── __init__.py
-│   ├── db_connection.py   # Database connection pooling
-│   └── update_schema.sql  # Database schema updates
-├── routes/
-│   ├── categories.py      # Categories API endpoints
-│   ├── products.py        # Products API endpoints
-│   └── invoices.py        # Invoices API endpoints
-└── frontend/
-    ├── index.html         # Dashboard
-    ├── categories.html    # Categories management
-    ├── products.html      # Products management
-    ├── invoices.html      # Invoice creation
-    ├── css/
-    │   └── style.css      # Styling
-    └── js/
-        ├── categories.js  # Categories logic
-        ├── products.js    # Products logic
-        └── invoices.js    # Invoices logic
+│   ├── db_connection.py # Connection pool, query helpers and transactions
+│   ├── schema.sql       # Tables
+│   └── sample_data.sql  # Optional sample categories and products
+├── routes/              # API endpoints: auth, categories, products, invoices, users
+├── utils/validation.py  # Input checks shared by the endpoints
+├── frontend/            # Pages (HTML, CSS, JavaScript)
+└── tests/               # pytest suite
 ```
 
 ## 🔌 API Endpoints
 
-### Categories
-- `GET /api/categories` - Get all categories
-- `GET /api/categories/<id>` - Get single category
-- `POST /api/categories` - Create category
-- `PUT /api/categories/<id>` - Update category
-- `DELETE /api/categories/<id>` - Delete category
+All endpoints return JSON and, except login, need a signed-in user.
 
-### Products
-- `GET /api/products` - Get all products
-- `GET /api/products/<id>` - Get single product
-- `POST /api/products` - Create product
-- `PUT /api/products/<id>` - Update product
-- `DELETE /api/products/<id>` - Delete product
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/login` | Log in with `username` and `password` |
+| POST | `/api/auth/logout` | Log out |
+| GET | `/api/auth/me` | Signed-in user and tax rate |
+| GET, POST | `/api/categories` | List or create categories |
+| GET, PUT, DELETE | `/api/categories/<id>` | One category |
+| GET, POST | `/api/products` | List or create products |
+| GET | `/api/products/low-stock` | Products at or below their minimum stock |
+| GET, PUT, DELETE | `/api/products/<id>` | One product (a product on an invoice cannot be deleted) |
+| GET, POST | `/api/invoices` | List or create invoices |
+| GET, DELETE | `/api/invoices/<id>` | One invoice with its items; deleting restores stock |
 
-### Invoices
-- `GET /api/invoices` - Get all invoices
-- `GET /api/invoices/<id>` - Get single invoice with items
-- `POST /api/invoices` - Create invoice
-- `DELETE /api/invoices/<id>` - Delete invoice
+Example invoice:
 
-## 💡 Key Features Explained
-
-### Connection Pooling
-The application uses MySQL connection pooling for efficient database connections, reducing overhead and improving performance.
-
-### Invoice System
-- Automatic invoice numbering (INV-YEAR-XXX)
-- Tax calculation (16%)
-- Discount support
-- Automatic stock reduction
-- Transaction-based operations (rollback on error)
-
-### Error Handling
-Comprehensive error handling with meaningful messages for:
-- Database connection failures
-- Validation errors
-- Stock insufficiency
-- Missing required fields
-
-## 🧪 Testing
-
-Example invoice creation:
 ```json
 {
-  "cashier_name": "John Doe",
-  "payment_method": "Cash",
-  "discount": 5,
-  "notes": "Customer requested gift wrapping",
   "items": [
-    {
-      "product_id": 1,
-      "quantity": 2
-    },
-    {
-      "product_id": 3,
-      "quantity": 1
-    }
-  ]
+    { "product_id": 1, "quantity": 2 },
+    { "product_id": 3, "quantity": 1 }
+  ],
+  "discount_percent": 5,
+  "payment_method": "Cash",
+  "notes": "Regular customer"
 }
 ```
 
-## 🔒 Security Notes
-
-- Never commit sensitive files (`.env`, `config.py` with credentials)
-- Use `.gitignore` to exclude sensitive files
-- In production, use environment variables for configuration
-- Implement authentication and authorization
-- Use HTTPS in production
-
-## 🐛 Troubleshooting
-
-### Invoice Creation Fails
-If you get "cashier_name is required" error:
-1. Run the SQL update script in `database/update_schema.sql`
-2. Make sure all required fields are filled in the frontend
-
-### Database Connection Error
-1. Check MySQL is running
-2. Verify credentials in `config.py`
-3. Ensure database exists
-
-## 📝 License
-
-This project is open source and available for educational purposes.
-
 ## 👩‍💻 Author
 
-**Sumaia Ahmad**
-- GitHub: [@sumaia-ahmad](https://github.com/sumaia-ahmad)
-- Email: somayaahmad013@gmail.com
-
-## 🙏 Acknowledgments
-
-Built as a learning project to demonstrate:
-- Flask REST API development
-- MySQL database design
-- Frontend-backend integration
-- Connection pooling
-- Transaction management
+**Sumaia Ahmad** · [GitHub](https://github.com/sumaia-ahmad)

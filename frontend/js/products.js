@@ -1,4 +1,3 @@
-const API_URL = 'http://127.0.0.1:8000/api';
 let editingId = null;
 
 // Load products and categories on page load
@@ -10,7 +9,7 @@ window.addEventListener('load', () => {
 // Load all products
 async function loadProducts() {
     try {
-        const response = await fetch(`${API_URL}/products`);
+        const response = await api(`/products`);
         const data = await response.json();
 
         if (data.success) {
@@ -38,14 +37,19 @@ function displayProducts(products) {
         return;
     }
 
+    const lowStock = products.filter(prod => prod.is_low_stock);
+    const banner = document.getElementById('lowStockBanner');
+    banner.style.display = lowStock.length ? 'block' : 'none';
+    banner.textContent = `⚠ Running low: ${lowStock.map(prod => prod.name).join(', ')}`;
+
     tbody.innerHTML = products.map(prod => `
-        <tr>
+        <tr class="${prod.is_low_stock ? 'low-stock' : ''}">
             <td>${prod.id}</td>
-            <td>${prod.name}</td>
-            <td>${prod.barcode || '-'}</td>
+            <td>${escapeHtml(prod.name)}</td>
+            <td>${escapeHtml(prod.barcode || '-')}</td>
             <td>$${parseFloat(prod.price).toFixed(2)}</td>
-            <td>${prod.quantity}</td>
-            <td>${prod.category_name || '-'}</td>
+            <td>${prod.quantity}${prod.is_low_stock ? ` <span class="badge-low">min ${prod.min_stock}</span>` : ''}</td>
+            <td>${escapeHtml(prod.category_name || '-')}</td>
             <td class="actions">
                 <button class="btn btn-warning" onclick="editProduct(${prod.id})">Edit</button>
                 <button class="btn btn-danger" onclick="deleteProduct(${prod.id})">Delete</button>
@@ -57,13 +61,13 @@ function displayProducts(products) {
 // Load categories for dropdown
 async function loadCategoriesForDropdown() {
     try {
-        const response = await fetch(`${API_URL}/categories`);
+        const response = await api(`/categories`);
         const data = await response.json();
 
         if (data.success) {
             const select = document.getElementById('productCategory');
             select.innerHTML = '<option value="">-- Select Category --</option>' +
-                data.data.map(cat => `<option value="${cat.id}">${cat.name}</option>`).join('');
+                data.data.map(cat => `<option value="${cat.id}">${escapeHtml(cat.name)}</option>`).join('');
         }
     } catch (error) {
         console.error('Failed to load categories:', error);
@@ -110,14 +114,14 @@ async function saveProduct(event) {
 
         if (editingId) {
             // Update
-            response = await fetch(`${API_URL}/products/${editingId}`, {
+            response = await api(`/products/${editingId}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(productData)
             });
         } else {
             // Create
-            response = await fetch(`${API_URL}/products`, {
+            response = await api(`/products`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(productData)
@@ -142,7 +146,7 @@ async function saveProduct(event) {
 // Edit product
 async function editProduct(id) {
     try {
-        const response = await fetch(`${API_URL}/products/${id}`);
+        const response = await api(`/products/${id}`);
         const data = await response.json();
 
         if (data.success) {
@@ -171,7 +175,7 @@ async function deleteProduct(id) {
     }
 
     try {
-        const response = await fetch(`${API_URL}/products/${id}`, {
+        const response = await api(`/products/${id}`, {
             method: 'DELETE'
         });
 

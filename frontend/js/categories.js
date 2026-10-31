@@ -1,4 +1,3 @@
-const API_URL = 'http://127.0.0.1:8000/api';
 let editingId = null;
 
 // Load categories on page load
@@ -7,7 +6,7 @@ window.addEventListener('load', loadCategories);
 // Load all categories
 async function loadCategories() {
     try {
-        const response = await fetch(`${API_URL}/categories`);
+        const response = await api(`/categories`);
         const data = await response.json();
 
         if (data.success) {
@@ -38,8 +37,8 @@ function displayCategories(categories) {
     tbody.innerHTML = categories.map(cat => `
         <tr>
             <td>${cat.id}</td>
-            <td>${cat.name}</td>
-            <td>${cat.description || '-'}</td>
+            <td>${escapeHtml(cat.name)}</td>
+            <td>${escapeHtml(cat.description || '-')}</td>
             <td>${new Date(cat.created_at).toLocaleString('en-US')}</td>
             <td class="actions">
                 <button class="btn btn-warning" onclick="editCategory(${cat.id})">Edit</button>
@@ -76,14 +75,14 @@ async function saveCategory(event) {
 
         if (editingId) {
             // Update
-            response = await fetch(`${API_URL}/categories/${editingId}`, {
+            response = await api(`/categories/${editingId}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(categoryData)
             });
         } else {
             // Create
-            response = await fetch(`${API_URL}/categories`, {
+            response = await api(`/categories`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(categoryData)
@@ -108,7 +107,7 @@ async function saveCategory(event) {
 // Edit category
 async function editCategory(id) {
     try {
-        const response = await fetch(`${API_URL}/categories/${id}`);
+        const response = await api(`/categories/${id}`);
         const data = await response.json();
 
         if (data.success) {
@@ -132,7 +131,7 @@ async function deleteCategory(id) {
     }
 
     try {
-        const response = await fetch(`${API_URL}/categories/${id}`, {
+        const response = await api(`/categories/${id}`, {
             method: 'DELETE'
         });
 

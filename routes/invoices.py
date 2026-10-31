@@ -1,311 +1,174 @@
-from flask import Blueprint , request , jsonify
+from datetime import date
+from decimal import Decimal
+from uuid import uuid4
+
+from flask import Blueprint, jsonify, request, session
+
 from config import Config
 from database import Database
-from datetime import datetime
-from decimal import Decimal
+from utils.validation import ApiError, get_text, to_percent, to_whole_number
 
-import mysql.connector 
+invoices_bp = Blueprint('invoices', __name__)
 
-invoices_bp = Blueprint ('invoices' , __name__)
+CENT = Decimal('0.01')
+PAYMENT_METHODS = ('Cash', 'Card')
 
-# GET ALL INVOICES 
+INVOICE_COLUMNS = """
+    i.id,
+    i.invoice_number,
+    i.subtotal,
+    i.tax_percentage,
+    i.tax_amount,
+    i.discount,
+    i.total,
+    i.payment_method,
+    i.notes,
+    i.created_by,
+    u.full_name AS cashier_name,
+    i.created_at
+"""
+
+
+# GET ALL INVOICES
 @invoices_bp.route('/api/invoices', methods=['GET'])
 def get_all_invoices():
-    try:
-        query = """
-             SELECT
-                  i.id,
-                  i.invoice_number ,
-                  i.subtotal ,
-                  i.tax_percentage,
-                  i.tax_amount,
-                  i.discount ,
-                  i.total ,
-                  i.payment_method ,
-                  i.notes ,
-                  i.created_by ,
-                  u.full_name AS cashier_name,
-                  i.created_at
-                  FROM invoices i
-                  LEFT JOIN users u ON i.created_by = u.id
-                    ORDER BY i.id DESC
-                 """
-        invoices = Database.execute_query(query)
-        return jsonify({
-            'success' : True ,
-              'data' : invoices ,
-              'count' : len(invoices) 
-        }),200
-    except Exception as e :
-           return jsonify({
-                'success' : False ,
-                'message' : f'Error:{str(e)}'
-           }),500
-    
-    #GET SINGLE INVOICE
+    invoices = Database.execute_query(f"""
+        SELECT {INVOICE_COLUMNS}
+        FROM invoices i
+        LEFT JOIN users u ON i.created_by = u.id
+        ORDER BY i.id DESC
+    """)
+    return jsonify({'success': True, 'data': invoices, 'count': len(invoices)}), 200
+
+
+# GET SINGLE INVOICE
 @invoices_bp.route('/api/invoices/<int:id>', methods=['GET'])
 def get_invoice(id):
-     try:
-    # Get invoice header
-         invoice_query = """
-             SELECT
-                 i.id,
-                  i.invoice_number ,
-                  i.subtotal ,
-                  i.tax_percentage,
-                  i.tax_amount,
-                  i.discount ,
-                  i.total ,
-                  i.payment_method ,
-                  i.notes ,
-                  i.created_by ,
-                  u.full_name AS cashier_name,
-                  i.created_at
-                  FROM invoices i
-                  LEFT JOIN users u ON i.created_by = u.id
-                  WHERE i.id= %s
-           """
-         invoices = Database.execute_query(invoice_query,(id,))
-         if not invoices :
-              return jsonify({
-                   'success' : False ,
-                   'message' : 'invoices not found'
-              }),404 
-         invoice = invoices[0]
-    # Get invoice items
-         items_query = """
-              SELECT 
-                  id,
-                  product_id,
-                  product_name,
-                  quantity,
-                  unit_price,
-                  subtotal
-              FROM invoice_items
-              WHERE invoice_id = %s
-         """
-         items = Database.execute_query(items_query,(id,))
-         invoice['items'] = items 
-         return jsonify({
-              'success' : True ,
-              'data' : invoice
-         }),200
-     except Exception as e :
-          return jsonify({
-               'success' : False ,
-               'message' : f'Error :{str(e)}'
-          }),500 
-     
-    #CREATE INVOICES
+    invoices = Database.execute_query(f"""
+        SELECT {INVOICE_COLUMNS}
+        FROM invoices i
+        LEFT JOIN users u ON i.created_by = u.id
+        WHERE i.id = %s
+    """, (id,))
+    if not invoices:
+        raise ApiError('Invoice not found', 404)
+
+    invoice = invoices[0]
+    invoice['items'] = Database.execute_query("""
+        SELECT id, product_id, product_name, quantity, unit_price, subtotal
+        FROM invoice_items
+        WHERE invoice_id = %s
+    """, (id,))
+    return jsonify({'success': True, 'data': invoice}), 200
+
+
+# CREATE INVOICE
 @invoices_bp.route('/api/invoices', methods=['POST'])
 def create_invoice():
-    try:
-    # 1. Get request data
-          data = request.get_json()
-    # 2. Validate required field
-          if not data :
-               return jsonify({
-                    'success': False ,
-                    'message' : 'No data provided'
-               }),400
-          if 'items' not in data or not data['items']:
-               return jsonify({
-                    'success': False ,
-                    'message': 'Items are required'
-               }),400
-          if 'created_by' not in data :
-               return jsonify({
-                    'success': False ,
-                    'message': 'created_by is required'
-               }),400
-     # 3. Extract data
-          created_by = data.get('created_by')
-          payment_method = data.get('payment_method', 'Cash')
-          notes = data.get('notes', '')
-          items = data['items']
+    data = request.get_json(silent=True) or {}
 
-     # Fetch product details and validate stock
-          invoice_items = []
-          for item in items:
-            product_id = item.get('product_id')
-            quantity = item.get('quantity') 
-    # Get product details
-            product_query = """
-                    SELECT id, name, price, quantity 
-                    FROM products
-                    WHERE id = %s
-                    """
-            products = Database.execute_query(product_query ,(product_id,))
+    items = data.get('items')
+    if not isinstance(items, list) or not items:
+        raise ApiError('Items are required')
 
-            if not products:
-                    return jsonify({
-                            'success': False ,
-                            'message': f'product with id {product_id} not found'
-                    }),404
-            product = products[0]
-        
-     # Check stock
+    # Add up lines for the same product, so stock is checked against the total quantity.
+    quantities = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ApiError('Each item needs a product and a quantity')
+        product_id = to_whole_number(item.get('product_id'), 'Product', minimum=1)
+        quantity = to_whole_number(item.get('quantity'), 'Quantity', minimum=1)
+        quantities[product_id] = quantities.get(product_id, 0) + quantity
+
+    discount_percent = to_percent(data.get('discount_percent'), 'Discount')
+    payment_method = data.get('payment_method') or 'Cash'
+    if payment_method not in PAYMENT_METHODS:
+        raise ApiError('Payment method must be Cash or Card')
+    notes = get_text(data, 'notes', 'Notes', 500, required=False)
+
+    with Database.transaction() as cursor:
+        # FOR UPDATE locks these products until the invoice is saved,
+        # so two cashiers can never sell the same last piece.
+        placeholders = ', '.join(['%s'] * len(quantities))
+        cursor.execute(
+            f"SELECT id, name, price, quantity FROM products WHERE id IN ({placeholders}) FOR UPDATE",
+            tuple(quantities)
+        )
+        products = {product['id']: product for product in cursor.fetchall()}
+
+        invoice_items = []
+        for product_id, quantity in quantities.items():
+            product = products.get(product_id)
+            if product is None:
+                raise ApiError(f'Product with id {product_id} not found', 404)
             if product['quantity'] < quantity:
-                    return jsonify({
-                            'success' : False ,
-                            'message' : f'Insufficient stock for {product["name"]}. Available: {product["quantity"]}, Requested: {quantity}'
-                    }),400
-                
-     # Calculate item subtotal
-            item_subtotal = product['price']*quantity
-     # Add to invoice items
+                raise ApiError(
+                    f'Insufficient stock for {product["name"]}. '
+                    f'Available: {product["quantity"]}, Requested: {quantity}'
+                )
             invoice_items.append({
                 'product_id': product_id,
                 'product_name': product['name'],
                 'quantity': quantity,
                 'unit_price': product['price'],
-                'subtotal': item_subtotal
+                'subtotal': product['price'] * quantity
             })
-     # Calculate totals
-          subtotal = sum(item['subtotal'] for item in invoice_items)
-          tax_percentage = Decimal('16')
-          tax_amount = subtotal * (tax_percentage / Decimal('100'))
-          discount = Decimal(str(data.get('discount', 0)))
-          total = subtotal + tax_amount - discount
 
-     # Generate invoice number
-          current_year = datetime.now().year
+        subtotal = sum(item['subtotal'] for item in invoice_items)
+        tax_percentage = Config.TAX_PERCENTAGE
+        tax_amount = (subtotal * tax_percentage / 100).quantize(CENT)
+        discount = (subtotal * discount_percent / 100).quantize(CENT)
+        total = subtotal + tax_amount - discount
 
-     # Get last invoice number for current year
-          last_invoice_query = """
-                   SELECT invoice_number
-                   FROM invoices
-                   WHERE YEAR(created_at)=%s
-                   ORDER BY id DESC
-                   LIMIT 1
-      """
-          last_invoices = Database.execute_query(last_invoice_query ,(current_year,))
+        # Save with a temporary number, then build the real one from the invoice id,
+        # which the database guarantees is unique (no two invoices share a number).
+        cursor.execute("""
+            INSERT INTO invoices
+            (invoice_number, subtotal, tax_percentage, tax_amount, discount, total, payment_method, notes, created_by)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (f'TMP-{uuid4().hex}', subtotal, tax_percentage, tax_amount, discount, total,
+              payment_method, notes, session['user_id']))
+        invoice_id = cursor.lastrowid
+        invoice_number = f'INV-{date.today().year}-{invoice_id:05d}'
+        cursor.execute("UPDATE invoices SET invoice_number = %s WHERE id = %s", (invoice_number, invoice_id))
 
-          if last_invoices:
-              last_number = int(last_invoices[0]['invoice_number'].split('-')[2])
-              new_number = last_number + 1
-          else:
-              new_number = 1
-          invoice_number = f'INV-{current_year}-{new_number:03d}'
+        for item in invoice_items:
+            cursor.execute("""
+                INSERT INTO invoice_items
+                (invoice_id, product_id, product_name, quantity, unit_price, subtotal)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (invoice_id, item['product_id'], item['product_name'], item['quantity'],
+                  item['unit_price'], item['subtotal']))
+            cursor.execute(
+                "UPDATE products SET quantity = quantity - %s WHERE id = %s",
+                (item['quantity'], item['product_id'])
+            )
 
-     # Insert invoice and items using Transaction
-          conn = None
-          cursor = None
-          try:
-    # Open new connection
-             conn = mysql.connector.connect(
-                  host=Config.DB_CONFIG['host'],
-                  user=Config.DB_CONFIG['user'],
-                  password=Config.DB_CONFIG['password'],
-                  database=Config.DB_CONFIG['database']
-              )
-     # Start transaction
-             conn.start_transaction()
-             cursor = conn.cursor(dictionary=True)
+    return jsonify({
+        'success': True,
+        'message': 'Invoice created successfully',
+        'invoice_id': invoice_id,
+        'invoice_number': invoice_number,
+        'total': str(total)
+    }), 201
 
-    # Insert invoice
-             invoice_query = """
-                  INSERT INTO invoices
-                  (invoice_number, subtotal, tax_percentage, tax_amount, discount, total, payment_method, notes, created_by)
-                  VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-              """
-             invoice_params = (
-                  invoice_number,
-                  subtotal,
-                  tax_percentage,
-                  tax_amount,
-                  discount,
-                  total,
-                  payment_method,
-                  notes,
-                  created_by
-              )
-             cursor.execute(invoice_query, invoice_params)
-             invoice_id = cursor.lastrowid
 
-    # Insert invoice items
-             for item in invoice_items:
-                  item_query = """
-                      INSERT INTO invoice_items
-                      (invoice_id, product_id, product_name, quantity, unit_price, subtotal)
-                      VALUES (%s, %s, %s, %s, %s, %s)
-                  """
-                  item_params = (
-                      invoice_id,
-                      item['product_id'],
-                      item['product_name'],
-                      item['quantity'],
-                      item['unit_price'],
-                      item['subtotal']
-                  )
-                  cursor.execute(item_query, item_params)
-
-     # Update product quantities
-             for item in invoice_items:
-                    update_query = """
-                      UPDATE products
-                      SET quantity = quantity - %s
-                      WHERE id = %s
-                  """
-                    cursor.execute(update_query, (item['quantity'], item['product_id']))
-
-             # Commit transaction
-             conn.commit()
-
-          except Exception as inner_e:
-              if conn:
-                  conn.rollback()
-              raise inner_e
-
-          finally:
-              if cursor:
-                  cursor.close()
-              if conn:
-                  conn.close()
-
-          # Return success
-          return jsonify({
-                'success': True,
-                'message': 'Invoice created successfully',
-                'invoice_id': invoice_id,
-                'invoice_number': invoice_number,
-                'total': float(total)
-          }), 201
-
-    except Exception as e :
-          return jsonify({
-          'success': False,
-          'message' : f'Error : {str(e)}' 
-          }),500 
-
-  # DELETE INVOICE
+# DELETE INVOICE (puts its quantities back in stock)
 @invoices_bp.route('/api/invoices/<int:id>', methods=['DELETE'])
 def delete_invoice(id):
-      try:
-          # 1. Delete invoice items first
-          delete_items_query = "DELETE FROM invoice_items WHERE invoice_id = %s"
-          Database.execute_update(delete_items_query, (id,))
+    with Database.transaction() as cursor:
+        cursor.execute("SELECT id FROM invoices WHERE id = %s FOR UPDATE", (id,))
+        if cursor.fetchone() is None:
+            raise ApiError('Invoice not found', 404)
 
-          # 2. Delete invoice
-          delete_invoice_query = "DELETE FROM invoices WHERE id = %s"
-          affected_rows = Database.execute_update(delete_invoice_query, (id,))
+        cursor.execute("SELECT product_id, quantity FROM invoice_items WHERE invoice_id = %s", (id,))
+        for item in cursor.fetchall():
+            cursor.execute(
+                "UPDATE products SET quantity = quantity + %s WHERE id = %s",
+                (item['quantity'], item['product_id'])
+            )
 
-          # 3. Check if invoice existed
-          if affected_rows == 0:
-              return jsonify({
-                  'success': False,
-                  'message': 'Invoice not found'
-              }), 404
+        cursor.execute("DELETE FROM invoice_items WHERE invoice_id = %s", (id,))
+        cursor.execute("DELETE FROM invoices WHERE id = %s", (id,))
 
-          return jsonify({
-              'success': True,
-              'message': 'Invoice deleted successfully'
-          }), 200
-
-      except Exception as e:
-          return jsonify({
-              'success': False,
-              'message': f'Error: {str(e)}'
-          }), 500
- 
-     
+    return jsonify({'success': True, 'message': 'Invoice deleted and stock restored'}), 200

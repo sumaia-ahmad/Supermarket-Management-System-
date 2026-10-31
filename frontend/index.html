@@ -34,6 +34,10 @@
                     <h3>Total Invoices</h3>
                     <p id="totalInvoices">-</p>
                 </div>
+                <a class="stat-card stat-card--warn" href="products.html">
+                    <h3>Low Stock</h3>
+                    <p id="lowStock">-</p>
+                </a>
             </div>
 
             <div style="text-align: center; margin-top: 50px;">
@@ -43,26 +47,30 @@
         </main>
     </div>
 
+    <script src="js/common.js"></script>
     <script>
-        const API_URL = 'http://127.0.0.1:8000/api';
-
         // Load statistics
         async function loadStats() {
             try {
                 // Get categories count
-                const categoriesRes = await fetch(`${API_URL}/categories`);
+                const categoriesRes = await api('/categories');
                 const categoriesData = await categoriesRes.json();
                 document.getElementById('totalCategories').textContent = categoriesData.count || 0;
 
                 // Get products count
-                const productsRes = await fetch(`${API_URL}/products`);
+                const productsRes = await api('/products');
                 const productsData = await productsRes.json();
                 document.getElementById('totalProducts').textContent = productsData.count || 0;
 
                 // Get invoices count
-                const invoicesRes = await fetch(`${API_URL}/invoices`);
+                const invoicesRes = await api('/invoices');
                 const invoicesData = await invoicesRes.json();
                 document.getElementById('totalInvoices').textContent = invoicesData.count || 0;
+
+                // Get products running low
+                const lowRes = await api('/products/low-stock');
+                const lowData = await lowRes.json();
+                document.getElementById('lowStock').textContent = lowData.count || 0;
 
             } catch (error) {
                 console.error('Error loading stats:', error);

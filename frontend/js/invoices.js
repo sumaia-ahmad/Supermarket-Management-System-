@@ -1,19 +1,22 @@
-const API_URL = 'http://127.0.0.1:8000/api';
 let products = [];
-let users = [];
 let itemCounter = 0;
+let taxRate = 16;
 
 // Load invoices on page load
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
     loadInvoices();
     loadProducts();
-    loadUsers();
+    const user = await currentUserReady;
+    if (user) {
+        taxRate = parseFloat(user.tax_percentage);
+        document.getElementById('taxRate').textContent = taxRate;
+    }
 });
 
 // Load all invoices
 async function loadInvoices() {
     try {
-        const response = await fetch(`${API_URL}/invoices`);
+        const response = await api(`/invoices`);
         const data = await response.json();
 
         if (data.success) {
@@ -43,10 +46,10 @@ function displayInvoices(invoices) {
 
     tbody.innerHTML = invoices.map(inv => `
         <tr>
-            <td>${inv.invoice_number}</td>
+            <td>${escapeHtml(inv.invoice_number)}</td>
             <td>${new Date(inv.created_at).toLocaleString('en-US')}</td>
             <td style="color: #667eea; font-weight: bold;">$${parseFloat(inv.total).toFixed(2)}</td>
-            <td>${inv.cashier_name || 'N/A'}</td>
+            <td>${escapeHtml(inv.cashier_name || 'N/A')}</td>
             <td class="actions">
                 <button class="btn btn-primary" onclick="viewInvoice(${inv.id})">View</button>
                 <button class="btn btn-danger" onclick="deleteInvoice(${inv.id})">Delete</button>
@@ -58,7 +61,7 @@ function displayInvoices(invoices) {
 // Load products for dropdown
 async function loadProducts() {
     try {
-        const response = await fetch(`${API_URL}/products`);
+        const response = await api(`/products`);
         const data = await response.json();
 
         if (data.success) {
@@ -69,43 +72,11 @@ async function loadProducts() {
     }
 }
 
-// Load users for cashier dropdown
-async function loadUsers() {
-    try {
-        const response = await fetch(`${API_URL}/users`);
-        const data = await response.json();
-
-        if (data.success) {
-            users = data.data;
-            populateCashierDropdown();
-        }
-    } catch (error) {
-        console.error('Failed to load users:', error);
-    }
-}
-
-// Populate cashier dropdown
-function populateCashierDropdown() {
-    const select = document.getElementById('cashierSelect');
-    if (select && users.length > 0) {
-        // Keep the default "Select Cashier" option
-        select.innerHTML = '<option value="">-- Select Cashier --</option>';
-
-        users.forEach(user => {
-            const option = document.createElement('option');
-            option.value = user.id;
-            option.textContent = user.full_name;
-            select.appendChild(option);
-        });
-    }
-}
-
 // Open add modal
 function openAddModal() {
     document.getElementById('invoiceForm').reset();
     document.getElementById('itemsContainer').innerHTML = '';
     itemCounter = 0;
-    populateCashierDropdown(); // Refresh cashier dropdown
     addItem(); // Add first item by default
     updateSummary();
     document.getElementById('invoiceModal').style.display = 'block';
@@ -136,7 +107,7 @@ function addItem() {
             <label>Product</label>
             <select class="item-product" onchange="updateSummary()" required>
                 <option value="">-- Select Product --</option>
-                ${products.map(p => `<option value="${p.id}" data-price="${p.price}">${p.name} - $${parseFloat(p.price).toFixed(2)}</option>`).join('')}
+                ${products.map(p => `<option value="${p.id}" data-price="${p.price}">${escapeHtml(p.name)} - $${parseFloat(p.price).toFixed(2)} (${p.quantity} in stock)</option>`).join('')}
             </select>
         </div>
         <div class="form-group" style="margin: 0;">
@@ -171,11 +142,11 @@ function updateSummary() {
 
         if (select.value) {
             const price = parseFloat(select.options[select.selectedIndex].dataset.price);
-            subtotal += price * parseInt(quantity);
+            subtotal += price * (parseInt(quantity) || 0);
         }
     });
 
-    const tax = subtotal * 0.16; // 16% tax
+    const tax = subtotal * (taxRate / 100);
     const discountPercent = parseFloat(document.getElementById('invoiceDiscount').value) || 0;
     const discount = subtotal * (discountPercent / 100);
     const total = subtotal + tax - discount;
@@ -210,22 +181,15 @@ async function saveInvoice(event) {
         return;
     }
 
-    const discount = parseFloat(document.getElementById('invoiceDiscount').value) || 0;
-    const cashierId = document.getElementById('cashierSelect').value;
-
-    if (!cashierId) {
-        showAlert('Please select a cashier', 'error');
-        return;
-    }
-
+    // The cashier is the signed-in user; the server records it.
     const invoiceData = {
         items: invoiceItems,
-        discount: discount,
-        created_by: parseInt(cashierId)
+        discount_percent: parseFloat(document.getElementById('invoiceDiscount').value) || 0,
+        payment_method: document.getElementById('paymentMethod').value
     };
 
     try {
-        const response = await fetch(`${API_URL}/invoices`, {
+        const response = await api(`/invoices`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(invoiceData)
@@ -237,6 +201,7 @@ async function saveInvoice(event) {
             showAlert(`Invoice ${data.invoice_number} created successfully!`, 'success');
             closeModal();
             loadInvoices();
+            loadProducts(); // stock changed
         } else {
             showAlert(data.message || 'An error occurred', 'error');
         }
@@ -249,7 +214,7 @@ async function saveInvoice(event) {
 // View invoice details
 async function viewInvoice(id) {
     try {
-        const response = await fetch(`${API_URL}/invoices/${id}`);
+        const response = await api(`/invoices/${id}`);
         const data = await response.json();
 
         if (data.success) {
@@ -262,7 +227,7 @@ async function viewInvoice(id) {
                 const itemTotal = item.quantity * parseFloat(item.unit_price);
                 itemsHTML += `
                     <tr style="border-bottom: 1px solid #e2e8f0;">
-                        <td style="padding: 10px;">${item.product_name}</td>
+                        <td style="padding: 10px;">${escapeHtml(item.product_name)}</td>
                         <td style="padding: 10px;">${item.quantity}</td>
                         <td style="padding: 10px;">$${parseFloat(item.unit_price).toFixed(2)}</td>
                         <td style="padding: 10px;">$${itemTotal.toFixed(2)}</td>
@@ -274,16 +239,17 @@ async function viewInvoice(id) {
 
             const detailsHTML = `
                 <div style="padding: 20px;">
-                    <p><strong>Invoice Number:</strong> ${invoice.invoice_number}</p>
+                    <p><strong>Invoice Number:</strong> ${escapeHtml(invoice.invoice_number)}</p>
                     <p><strong>Date:</strong> ${new Date(invoice.created_at).toLocaleString('en-US')}</p>
-                    <p><strong>Cashier:</strong> ${invoice.cashier_name || 'N/A'}</p>
+                    <p><strong>Cashier:</strong> ${escapeHtml(invoice.cashier_name || 'N/A')}</p>
+                    <p><strong>Payment:</strong> ${escapeHtml(invoice.payment_method)}</p>
 
                     <h3 style="margin-top: 20px; color: #667eea;">Items</h3>
                     ${itemsHTML}
 
                     <div style="margin-top: 20px; padding: 20px; background: #f7fafc; border-radius: 8px;">
                         <p><strong>Subtotal:</strong> $${parseFloat(invoice.subtotal).toFixed(2)}</p>
-                        <p><strong>Tax:</strong> $${parseFloat(invoice.tax).toFixed(2)}</p>
+                        <p><strong>Tax (${parseFloat(invoice.tax_percentage)}%):</strong> $${parseFloat(invoice.tax_amount).toFixed(2)}</p>
                         <p><strong>Discount:</strong> $${parseFloat(invoice.discount).toFixed(2)}</p>
                         <p style="font-size: 1.3rem; color: #667eea;"><strong>Total:</strong> $${parseFloat(invoice.total).toFixed(2)}</p>
                     </div>
@@ -306,15 +272,16 @@ async function deleteInvoice(id) {
     }
 
     try {
-        const response = await fetch(`${API_URL}/invoices/${id}`, {
+        const response = await api(`/invoices/${id}`, {
             method: 'DELETE'
         });
 
         const data = await response.json();
 
         if (data.success) {
-            showAlert('Invoice deleted successfully', 'success');
+            showAlert('Invoice deleted and stock restored', 'success');
             loadInvoices();
+            loadProducts();
         } else {
             showAlert(data.message || 'Delete failed', 'error');
         }

@@ -49,9 +49,10 @@
             <h2>Create New Invoice</h2>
             <form id="invoiceForm" onsubmit="saveInvoice(event)">
                 <div class="form-group">
-                    <label>Cashier *</label>
-                    <select id="cashierSelect" required>
-                        <option value="">-- Select Cashier --</option>
+                    <label>Payment Method</label>
+                    <select id="paymentMethod">
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
                     </select>
                 </div>
 
@@ -69,7 +70,7 @@
                 <div style="margin-top: 30px; padding: 20px; background: #f7fafc; border-radius: 8px;">
                     <h3 style="color: #2d3748;">Invoice Summary</h3>
                     <p><strong>Subtotal:</strong> $<span id="subtotalAmount">0.00</span></p>
-                    <p><strong>Tax (16%):</strong> $<span id="taxAmount">0.00</span></p>
+                    <p><strong>Tax (<span id="taxRate">16</span>%):</strong> $<span id="taxAmount">0.00</span></p>
                     <p><strong>Discount:</strong> $<span id="discountAmount">0.00</span></p>
                     <p style="font-size: 1.2rem; color: #667eea;"><strong>Total:</strong> $<span id="totalAmount">0.00</span></p>
                 </div>
@@ -88,6 +89,7 @@
         </div>
     </div>
 
+    <script src="js/common.js"></script>
     <script src="js/invoices.js"></script>
 </body>
 </html>
