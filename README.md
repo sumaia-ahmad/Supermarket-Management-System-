@@ -1,7 +1,15 @@
 # 🛒 Supermarket Management System
 
+[![Tests](https://github.com/sumaia-ahmad/Supermarket-Management-System-/actions/workflows/tests.yml/badge.svg)](https://github.com/sumaia-ahmad/Supermarket-Management-System-/actions/workflows/tests.yml)
+
 A full-stack supermarket system built with Flask, MySQL and vanilla JavaScript: categories, products with
 stock tracking, and sales invoices that update the stock automatically.
+
+| Dashboard | Products with low-stock alerts |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.jpg) | ![Products](docs/screenshots/products.jpg) |
+| **New invoice** | **Invoice details** |
+| ![New invoice](docs/screenshots/new-invoice.jpg) | ![Invoice details](docs/screenshots/invoice-details.jpg) |
 
 ## 🌟 Features
 
@@ -23,7 +31,7 @@ stock tracking, and sales invoices that update the stock automatically.
 - **Backend:** Python, Flask, mysql-connector-python (connection pool, transactions)
 - **Database:** MySQL 8
 - **Frontend:** HTML, CSS, JavaScript (Fetch API), served by Flask
-- **Tests:** pytest against a real MySQL test database
+- **Tests:** pytest against a real MySQL test database, run on every push with GitHub Actions
 
 ## 🚀 Setup
 
@@ -42,10 +50,8 @@ pip install -r requirements.txt
 # 3. Settings: copy the example and fill in your MySQL password and a SECRET_KEY
 cp .env.example .env
 
-# 4. Create the database and its tables (plus optional sample data)
-mysql -u root -p -e "CREATE DATABASE supermarket_db"
-mysql -u root -p supermarket_db < database/schema.sql
-mysql -u root -p supermarket_db < database/sample_data.sql
+# 4. Create the database and its tables, with sample categories and products
+python setup_database.py --sample
 
 # 5. Create a user account (asks for a password)
 python create_user.py sumaia "Sumaia Ahmad"
@@ -73,14 +79,16 @@ unique invoice numbers, restoring stock on delete, product validation and low-st
 ├── app.py               # Flask app: routes, login check, error handling, serves the frontend
 ├── config.py            # Settings read from .env
 ├── create_user.py       # Create a user account from the command line
+├── setup_database.py    # Create the database from schema.sql (optionally with sample data)
 ├── database/
 │   ├── db_connection.py # Connection pool, query helpers and transactions
 │   ├── schema.sql       # Tables
-│   └── sample_data.sql  # Optional sample categories and products
+│   └── sample_data.sql  # Sample categories and products
 ├── routes/              # API endpoints: auth, categories, products, invoices, users
 ├── utils/validation.py  # Input checks shared by the endpoints
 ├── frontend/            # Pages (HTML, CSS, JavaScript)
-└── tests/               # pytest suite
+├── tests/               # pytest suite
+└── docs/screenshots/    # Images used in this README
 ```
 
 ## 🔌 API Endpoints

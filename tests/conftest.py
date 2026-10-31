@@ -3,7 +3,6 @@
 Connection settings come from TEST_DB_HOST, TEST_DB_PORT, TEST_DB_USER and TEST_DB_PASSWORD.
 """
 import os
-from pathlib import Path
 
 import mysql.connector
 import pytest
@@ -25,16 +24,9 @@ os.environ.update({
 from werkzeug.security import generate_password_hash  # noqa: E402
 
 from app import app as flask_app  # noqa: E402
+from setup_database import DATABASE_DIR, run_sql_file  # noqa: E402
 
-SCHEMA = (Path(__file__).parent.parent / 'database' / 'schema.sql').read_text()
 TABLES = ('invoice_items', 'invoices', 'products', 'categories', 'users')
-
-
-def run_statements(cursor, sql):
-    for statement in sql.split(';'):
-        lines = [line for line in statement.splitlines() if not line.strip().startswith('--')]
-        if '\n'.join(lines).strip():
-            cursor.execute('\n'.join(lines))
 
 
 @pytest.fixture(scope='session', autouse=True)
@@ -47,7 +39,7 @@ def test_database():
     cursor.execute(f'DROP DATABASE IF EXISTS {TEST_DB}')
     cursor.execute(f'CREATE DATABASE {TEST_DB}')
     cursor.execute(f'USE {TEST_DB}')
-    run_statements(cursor, SCHEMA)
+    run_sql_file(cursor, DATABASE_DIR / 'schema.sql')
     connection.commit()
     yield
     cursor.execute(f'DROP DATABASE IF EXISTS {TEST_DB}')

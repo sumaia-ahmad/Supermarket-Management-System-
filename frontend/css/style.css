@@ -292,3 +292,9 @@ a.stat-card {
 .stat-card--warn {
     background: linear-gradient(135deg, #e53e3e 0%, #c53030 100%);
 }
+
+/* Spacing for the invoice summary and details */
+.modal-content p {
+    margin-bottom: 6px;
+    line-height: 1.5;
+}
